@@ -1,0 +1,210 @@
+@page "/applications/{ApplicationId:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrator")]
+@using Grpc.Core
+@using Netpanel
+@inject Supervisor.SupervisorClient SupervisorClient
+
+<PageTitle>Application details</PageTitle>
+
+<h1>Application details</h1>
+
+<a class="btn btn-secondary mb-3" href="@($"/applications/{ApplicationId}/edit")">Edit</a>
+<button class="btn btn-outline-primary mb-3 ms-2" @onclick="PublishProxyAsync">Publish proxy configuration</button>
+<button class="btn btn-outline-secondary mb-3 ms-2" @onclick="RefreshAsync">Refresh</button>
+@if (isRunning)
+{
+    <button class="btn btn-warning mb-3 ms-2" @onclick="RestartAsync">Restart</button>
+    <button class="btn btn-danger mb-3 ms-2" @onclick="StopAsync">Stop</button>
+}
+else if (app?.Enabled == true)
+{
+    <button class="btn btn-success mb-3 ms-2" @onclick="StartAsync">Start</button>
+}
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (app is null)
+{
+    <p>Loading application…</p>
+}
+else
+{
+    <dl class="row">
+        <dt class="col-sm-3">Name</dt><dd class="col-sm-9">@app.Name</dd>
+        <dt class="col-sm-3">State</dt><dd class="col-sm-9">@(status?.State.ToString() ?? "Stopped")</dd>
+        <dt class="col-sm-3">Enabled</dt><dd class="col-sm-9">@(app.Enabled ? "Enabled" : "Disabled")</dd>
+        <dt class="col-sm-3">Executable</dt><dd class="col-sm-9">@app.ExecPath</dd>
+        <dt class="col-sm-3">Working directory</dt><dd class="col-sm-9">@app.WorkingDirectory</dd>
+        <dt class="col-sm-3">Run-as user</dt><dd class="col-sm-9">@app.RunAsUser</dd>
+        <dt class="col-sm-3">Port</dt><dd class="col-sm-9">@app.ListenPort</dd>
+        <dt class="col-sm-3">Upstream</dt><dd class="col-sm-9">@app.UpstreamTarget</dd>
+        @if (status is not null)
+        {
+            <dt class="col-sm-3">Process ID</dt><dd class="col-sm-9">@status.MainPid</dd>
+            <dt class="col-sm-3">Resource</dt><dd class="col-sm-9">@status.UnitName</dd>
+            <dt class="col-sm-3">Restarts</dt><dd class="col-sm-9">@status.RestartCount</dd>
+            <dt class="col-sm-3">Last exit code</dt><dd class="col-sm-9">@(status.LastExitCode == 0 ? "—" : status.LastExitCode.ToString())</dd>
+            <dt class="col-sm-3">Last started</dt><dd class="col-sm-9">@(status.LastStartedAtUnixMs == 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(status.LastStartedAtUnixMs).ToLocalTime().ToString("g"))</dd>
+            <dt class="col-sm-3">Last ready</dt><dd class="col-sm-9">@(status.LastReadyAtUnixMs == 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(status.LastReadyAtUnixMs).ToLocalTime().ToString("g"))</dd>
+            <dt class="col-sm-3">CPU</dt><dd class="col-sm-9">@cpuPercent.ToString("F2")%</dd>
+            <dt class="col-sm-3">Memory</dt><dd class="col-sm-9">@memoryBytes bytes</dd>
+        }
+    </dl>
+
+    <h2>Artifact preflight</h2>
+    @if (app.Artifact?.InspectedAtUnixMs > 0)
+    {
+        <p>Last inspection: @DateTimeOffset.FromUnixTimeMilliseconds(app.Artifact.InspectedAtUnixMs).ToLocalTime().ToString("g") · @app.Artifact.Mode · @app.Artifact.Rid · @app.Artifact.Arch</p>
+    }
+    <button class="btn btn-outline-primary mb-2" @onclick="InspectArtifactAsync">Inspect artifact</button>
+    @if (artifact is not null)
+    {
+        <p>@(artifact.RuntimeSatisfied ? "Runnable" : "Not runnable") · @artifact.Mode · @artifact.Arch</p>
+        @if (artifact.Problems.Count > 0)
+        {
+            <ul>@foreach (var problem in artifact.Problems) { <li>@problem</li> }</ul>
+        }
+    }
+
+    @if (isRunning)
+    {
+        <h2>Recent logs</h2>
+        <pre>@logs</pre>
+    }
+}
+
+@code {
+    [Parameter] public Guid ApplicationId { get; set; }
+
+    private Netpanel.App? app;
+    private AppStatus? status;
+    private bool isRunning;
+    private string logs = string.Empty;
+    private double cpuPercent;
+    private long memoryBytes;
+    private ArtifactInfo? artifact;
+    private string? message;
+    private string? error;
+
+    private async Task PublishProxyAsync()
+    {
+        try
+        {
+            error = null;
+            message = null;
+            var result = await SupervisorClient.ApplyProxyConfigAsync(new AppId { Id = ApplicationId.ToString("D") });
+            message = result.Message;
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.FailedPrecondition)
+        {
+            error = "Proxy configuration could not be published.";
+        }
+        catch (RpcException)
+        {
+            error = "The daemon is unavailable.";
+        }
+    }
+
+    private async Task InspectArtifactAsync()
+    {
+        try
+        {
+            artifact = await SupervisorClient.InspectArtifactAsync(new InspectRequest { AppId = ApplicationId.ToString("D") });
+        }
+        catch (RpcException)
+        {
+            error = "Unable to inspect the application artifact.";
+        }
+    }
+
+    protected override Task OnParametersSetAsync() => RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            error = null;
+            status = null;
+            isRunning = false;
+            logs = string.Empty;
+            var request = new AppId { Id = ApplicationId.ToString("D") };
+            app = await SupervisorClient.GetAppAsync(request);
+            try
+            {
+                status = await SupervisorClient.GetStatusAsync(request);
+                isRunning = status.State is State.Starting or State.Running or State.Stopping;
+            }
+            catch (RpcException exception) when (exception.StatusCode == StatusCode.NotFound)
+            {
+            }
+
+            if (!isRunning)
+            {
+                return;
+            }
+
+            using var metrics = SupervisorClient.StreamMetrics(request);
+            if (await metrics.ResponseStream.MoveNext(CancellationToken.None))
+            {
+                cpuPercent = metrics.ResponseStream.Current.CpuPercent;
+                memoryBytes = metrics.ResponseStream.Current.MemBytes;
+            }
+
+            using var logStream = SupervisorClient.StreamLogs(new LogRequest { Id = request.Id, TailLines = 100 });
+            var entries = new List<string>();
+            while (await logStream.ResponseStream.MoveNext(CancellationToken.None) && entries.Count < 100)
+            {
+                entries.Add(logStream.ResponseStream.Current.Text);
+            }
+
+            logs = string.Join(Environment.NewLine, entries);
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.NotFound)
+        {
+            error = "The application was not found.";
+        }
+        catch (RpcException)
+        {
+            error = "The daemon is unavailable.";
+        }
+    }
+
+    private Task StartAsync() => RunLifecycleOperationAsync(() => SupervisorClient.StartAppAsync(new AppId { Id = ApplicationId.ToString("D") }).ResponseAsync);
+
+    private Task StopAsync() => RunLifecycleOperationAsync(() => SupervisorClient.StopAppAsync(new StopRequest { Id = ApplicationId.ToString("D") }).ResponseAsync);
+
+    private Task RestartAsync() => RunLifecycleOperationAsync(() => SupervisorClient.RestartAppAsync(new AppId { Id = ApplicationId.ToString("D") }).ResponseAsync);
+
+    private async Task RunLifecycleOperationAsync(Func<Task<OpResult>> operation)
+    {
+        try
+        {
+            error = null;
+            message = null;
+            var result = await operation();
+            message = result.Message;
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.NotFound)
+        {
+            error = "The application was not found.";
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.FailedPrecondition)
+        {
+            error = string.IsNullOrWhiteSpace(exception.Status.Detail)
+                ? "The application is disabled or not in a state that permits this operation."
+                : exception.Status.Detail;
+        }
+        catch (RpcException)
+        {
+            error = "Unable to update the application lifecycle.";
+        }
+
+        await RefreshAsync();
+    }
+}

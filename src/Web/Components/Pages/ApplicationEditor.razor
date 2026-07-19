@@ -1,0 +1,215 @@
+@page "/applications/new"
+@page "/applications/{ApplicationId:guid}/edit"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrator")]
+@using Grpc.Core
+@using Netpanel
+@inject Supervisor.SupervisorClient SupervisorClient
+@inject NavigationManager Navigation
+
+<PageTitle>Application editor</PageTitle>
+
+<h1>@(ApplicationId == Guid.Empty ? "Create application" : "Edit application")</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+<EditForm Model="model" OnValidSubmit="SaveAsync">
+    <DataAnnotationsValidator />
+    <div class="mb-3"><label>Name <InputText class="form-control" @bind-Value="model.Name" /></label></div>
+    <div class="mb-3"><label>Type <InputSelect class="form-select" @bind-Value="model.Type"><option value="@AppType.Service">Service</option><option value="@AppType.Website">Website</option></InputSelect></label></div>
+    <div class="mb-3"><label>Executable path <InputText class="form-control" @bind-Value="model.ExecPath" /></label></div>
+    <div class="mb-3"><label>Arguments (one per line) <InputTextArea class="form-control" @bind-Value="arguments" /></label></div>
+    <div class="mb-3"><label>Environment variables (one <code>KEY=VALUE</code> per line; use Secrets for sensitive values) <InputTextArea class="form-control" @bind-Value="environmentVariables" /></label></div>
+    <div class="mb-3"><label>Working directory <InputText class="form-control" @bind-Value="model.WorkingDirectory" /></label></div>
+    <div class="mb-3"><label>Run-as user <InputText class="form-control" @bind-Value="model.RunAsUser" /></label></div>
+    <div class="mb-3"><label>Port <InputNumber class="form-control" @bind-Value="model.ListenPort" /></label></div>
+    <div class="mb-3"><label>Upstream target <InputText class="form-control" @bind-Value="model.UpstreamTarget" /></label></div>
+    <div class="mb-3"><label>Health check URL <InputText class="form-control" @bind-Value="model.HealthCheckUrl" /></label></div>
+    <div class="row mb-3"><div class="col"><label>Health check interval (seconds) <InputNumber class="form-control" @bind-Value="model.HealthCheckIntervalSec" /></label></div><div class="col"><label>Readiness failure threshold <InputNumber class="form-control" @bind-Value="model.ReadinessFailureThreshold" /></label></div></div>
+    <div class="mb-3"><label>Restart policy <InputSelect class="form-select" @bind-Value="model.RestartPolicy"><option value="@RestartPolicy.Always">Always</option><option value="@RestartPolicy.OnFailure">On failure</option><option value="@RestartPolicy.Never">Never</option></InputSelect></label></div>
+    <div class="row mb-3"><div class="col"><label>Maximum restarts <InputNumber class="form-control" @bind-Value="model.MaxRestarts" /></label></div><div class="col"><label>Backoff base (ms) <InputNumber class="form-control" @bind-Value="model.RestartBackoffBaseMs" /></label></div><div class="col"><label>Backoff maximum (ms) <InputNumber class="form-control" @bind-Value="model.RestartBackoffMaxMs" /></label></div></div>
+    <div class="row mb-3"><div class="col"><label>CPU limit (%) <InputNumber class="form-control" @bind-Value="model.CpuLimitPercent" /></label></div><div class="col"><label>Memory limit (MB) <InputNumber class="form-control" @bind-Value="model.MemLimitMb" /></label></div><div class="col"><label>Graceful stop timeout (seconds) <InputNumber class="form-control" @bind-Value="model.GracefulStopTimeoutSec" /></label></div></div>
+    @if (model.Type == AppType.Website)
+    {
+        <div class="mb-3"><label>Domains (one per line) <InputTextArea class="form-control" @bind-Value="domains" /></label></div>
+        <div class="form-check mb-3"><InputCheckbox class="form-check-input" @bind-Value="model.EnableHttps" /><label class="form-check-label">Enable HTTPS</label></div>
+        <div class="mb-3"><label>Unavailable route <InputSelect class="form-select" @bind-Value="model.UnavailableRouteMode"><option value="@UnavailableRouteMode.UnavailableRouteMaintenance">Maintenance response</option><option value="@UnavailableRouteMode.UnavailableRouteDisabled">Disabled</option></InputSelect></label></div>
+    }
+    <div class="form-check mb-3"><InputCheckbox class="form-check-input" @bind-Value="model.Enabled" /><label class="form-check-label">Enabled</label></div>
+    <h2>Secrets</h2>
+    <p>Secret values are write-only and never returned after saving.</p>
+    <div class="mb-3"><label>Name <InputText class="form-control" @bind-Value="secretName" /></label></div>
+    <div class="mb-3"><label>Value <InputText class="form-control" type="password" @bind-Value="secretValue" /></label></div>
+    <button class="btn btn-outline-secondary mb-3" type="button" @onclick="ReplaceSecretsAsync">Replace secrets</button>
+    <br />
+    <button class="btn btn-primary" type="submit">Save</button>
+    @if (ApplicationId != Guid.Empty)
+    {
+        <button class="btn btn-danger ms-2" type="button" @onclick="DeleteAsync">Delete</button>
+    }
+</EditForm>
+
+@code {
+    [Parameter] public Guid ApplicationId { get; set; }
+
+    private Netpanel.App model = new() { Enabled = true, Type = AppType.Service, ListenPort = 5000, UpstreamTarget = "127.0.0.1:5000" };
+    private string arguments = string.Empty;
+    private string environmentVariables = string.Empty;
+    private string domains = string.Empty;
+    private string secretName = string.Empty;
+    private string secretValue = string.Empty;
+    private string? message;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        error = null;
+        message = null;
+        secretName = string.Empty;
+        secretValue = string.Empty;
+        if (ApplicationId == Guid.Empty)
+        {
+            model = new Netpanel.App { Enabled = true, Type = AppType.Service, ListenPort = 5000, UpstreamTarget = "127.0.0.1:5000" };
+            arguments = string.Empty;
+            environmentVariables = string.Empty;
+            domains = string.Empty;
+            return;
+        }
+
+        try
+        {
+            model = await SupervisorClient.GetAppAsync(new AppId { Id = ApplicationId.ToString("D") });
+            arguments = string.Join(Environment.NewLine, model.Args);
+            environmentVariables = string.Join(Environment.NewLine, model.EnvironmentVars.OrderBy(variable => variable.Key, StringComparer.Ordinal).Select(variable => $"{variable.Key}={variable.Value}"));
+            domains = string.Join(Environment.NewLine, model.Domains);
+        }
+        catch (RpcException)
+        {
+            error = "Unable to load the application.";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            error = null;
+            message = null;
+            model.Id = ApplicationId == Guid.Empty ? string.Empty : ApplicationId.ToString("D");
+            if (!TryParseEnvironmentVariables(out var variables, out var validationError))
+            {
+                error = validationError;
+                return;
+            }
+
+            model.EnvironmentVars.Clear();
+            foreach (var variable in variables)
+            {
+                model.EnvironmentVars[variable.Key] = variable.Value;
+            }
+
+            model.Args.Clear();
+            model.Args.AddRange(arguments.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            model.Domains.Clear();
+            if (model.Type == AppType.Website)
+            {
+                model.Domains.AddRange(domains.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            }
+
+            var saved = await SupervisorClient.UpsertAppAsync(new UpsertAppRequest { App = model, ExpectedVersion = model.Version });
+            Navigation.NavigateTo($"/applications/{saved.Id}");
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            error = "This application was changed elsewhere. Reload before saving again.";
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.InvalidArgument &&
+            string.Equals(exception.Status.Detail, "Application port is already in use.", StringComparison.Ordinal))
+        {
+            error = "The selected port is already in use by the host or another managed application.";
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.InvalidArgument)
+        {
+            error = exception.Status.Detail;
+        }
+        catch (RpcException)
+        {
+            error = "Unable to save the application.";
+        }
+    }
+
+    private bool TryParseEnvironmentVariables(out IReadOnlyDictionary<string, string> variables, out string? validationError)
+    {
+        var parsed = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in environmentVariables.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var separator = line.IndexOf('=');
+            if (separator <= 0)
+            {
+                variables = parsed;
+                validationError = "Each environment variable must use the KEY=VALUE format.";
+                return false;
+            }
+
+            var key = line[..separator].Trim();
+            if (string.IsNullOrWhiteSpace(key) || !parsed.TryAdd(key, line[(separator + 1)..]))
+            {
+                variables = parsed;
+                validationError = "Environment variable names must be unique and non-empty.";
+                return false;
+            }
+        }
+
+        variables = parsed;
+        validationError = null;
+        return true;
+    }
+
+    private async Task ReplaceSecretsAsync()
+    {
+        if (ApplicationId == Guid.Empty)
+        {
+            error = "Save the application before setting secrets.";
+            return;
+        }
+
+        try
+        {
+            error = null;
+            message = null;
+            var request = new ReplaceAppSecretsRequest { AppId = ApplicationId.ToString("D"), ExpectedVersion = model.Version };
+            request.Secrets.Add(new SecretInput { Name = secretName, Value = secretValue });
+            model = await SupervisorClient.ReplaceAppSecretsAsync(request);
+            secretName = string.Empty;
+            secretValue = string.Empty;
+            message = "Secrets updated.";
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            error = "This application was changed elsewhere. Reload before replacing secrets.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to replace secrets.";
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        try
+        {
+            await SupervisorClient.DeleteAppAsync(new DeleteAppRequest { Id = ApplicationId.ToString("D"), ExpectedVersion = model.Version });
+            Navigation.NavigateTo("/applications");
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            error = "This application was changed elsewhere. Reload before deleting.";
+        }
+    }
+}

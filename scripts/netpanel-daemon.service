@@ -1,0 +1,17 @@
+[Unit]
+Description=NetPanel Supervisor Daemon
+After=network.target
+
+[Service]
+Type=notify
+ExecStart=__PREFIX__/daemon/Supervisor.Daemon
+Restart=always
+RestartSec=2
+User=__DAEMON_USER__
+Group=__DAEMON_GROUP__
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=/var/lib/netpanel/.net
+
+[Install]
+WantedBy=multi-user.target

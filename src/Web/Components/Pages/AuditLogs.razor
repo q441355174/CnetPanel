@@ -1,0 +1,94 @@
+@page "/audit"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrator")]
+@using Grpc.Core
+@using Netpanel
+@inject Supervisor.SupervisorClient SupervisorClient
+
+<PageTitle>Audit log</PageTitle>
+
+<h1>Audit log</h1>
+
+<div class="input-group mb-3">
+    <input class="form-control" @bind="actionFilter" placeholder="Filter by action" />
+    <button class="btn btn-outline-primary" @onclick="RefreshAsync">Apply</button>
+    <button class="btn btn-outline-secondary" @onclick="ClearFilterAsync">Clear</button>
+</div>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (entries is null)
+{
+    <p>Loading audit events…</p>
+}
+else if (entries.Count == 0)
+{
+    <p>No audit events match the current filter.</p>
+}
+else
+{
+    <table class="table">
+        <thead><tr><th>Time (UTC)</th><th>User</th><th>Action</th><th>Application</th><th>Detail</th><th>Source</th></tr></thead>
+        <tbody>
+            @foreach (var entry in entries)
+            {
+                <tr><td>@DateTimeOffset.FromUnixTimeMilliseconds(entry.TimestampUnixMs).ToString("u")</td><td>@entry.UserId</td><td>@entry.Action</td><td>@(string.IsNullOrWhiteSpace(entry.TargetAppId) ? "—" : entry.TargetAppId)</td><td>@entry.Detail</td><td>@(string.IsNullOrWhiteSpace(entry.SourceIp) ? "—" : entry.SourceIp)</td></tr>
+            }
+        </tbody>
+    </table>
+    @if (hasMore)
+    {
+        <button class="btn btn-secondary" @onclick="LoadMoreAsync">Load more</button>
+    }
+}
+
+@code {
+    private List<AuditLogEntry>? entries;
+    private bool hasMore;
+    private string actionFilter = string.Empty;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync(null, null);
+
+    private Task RefreshAsync() => LoadAsync(null, null);
+
+    private async Task ClearFilterAsync()
+    {
+        actionFilter = string.Empty;
+        await RefreshAsync();
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        var cursor = entries?.LastOrDefault();
+        await LoadAsync(cursor?.TimestampUnixMs, cursor?.Id);
+    }
+
+    private async Task LoadAsync(long? before, string? beforeId)
+    {
+        try
+        {
+            error = null;
+            var response = await SupervisorClient.ListAuditLogsAsync(new AuditLogQuery
+            {
+                PageSize = 50,
+                BeforeUnixMs = before ?? 0,
+                BeforeId = beforeId ?? string.Empty,
+                Action = actionFilter,
+            });
+            if (before is null)
+            {
+                entries = [];
+            }
+
+            entries ??= [];
+            entries.AddRange(response.Entries);
+            hasMore = response.HasMore;
+        }
+        catch (RpcException)
+        {
+            error = "The daemon is unavailable.";
+        }
+    }
+}

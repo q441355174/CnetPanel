@@ -1,0 +1,127 @@
+@page "/applications"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrator")]
+@using Grpc.Core
+@using Netpanel
+@inject Supervisor.SupervisorClient SupervisorClient
+
+<PageTitle>Applications</PageTitle>
+
+<h1>Applications</h1>
+
+<a class="btn btn-primary mb-3" href="applications/new">Create application</a>
+<button class="btn btn-outline-secondary mb-3 ms-2" @onclick="RefreshAsync">Refresh</button>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (apps is null)
+{
+    <p>Loading applications…</p>
+}
+else if (apps.Count == 0)
+{
+    <p>No managed applications have been configured.</p>
+}
+else
+{
+    <table class="table">
+        <thead><tr><th>Application</th><th>Status</th><th>Restarts</th><th>Last exit</th><th>Ready at</th><th>PID</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var app in apps)
+            {
+                var runtime = statuses.GetValueOrDefault(app.Id);
+                <tr>
+                    <td><a href="@($"applications/{app.Id}")">@app.Name</a></td>
+                    <td>@(runtime?.State ?? "Unavailable")</td>
+                    <td>@(runtime?.RestartCount.ToString() ?? "—")</td>
+                    <td>@(runtime?.LastExitCode.ToString() ?? "—")</td>
+                    <td>@(runtime?.LastReadyAtUtc?.ToLocalTime().ToString("g") ?? "—")</td>
+                    <td>@(runtime?.ProcessId.ToString() ?? "—")</td>
+                    <td>
+                        @if (app.Enabled && !IsActive(runtime))
+                        {
+                            <button class="btn btn-sm btn-success" @onclick="() => StartAsync(app.Id)">Start</button>
+                        }
+                        @if (IsActive(runtime))
+                        {
+                            <button class="btn btn-sm btn-warning" @onclick="() => RestartAsync(app.Id)">Restart</button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => StopAsync(app.Id)">Stop</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private sealed record RuntimeSummary(string State, int RestartCount, int LastExitCode, int ProcessId, DateTimeOffset? LastReadyAtUtc);
+
+    private List<Netpanel.App>? apps;
+    private readonly Dictionary<string, RuntimeSummary> statuses = new(StringComparer.Ordinal);
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            error = null;
+            var response = await SupervisorClient.ListAppsAsync(new Empty());
+            apps = response.Apps.ToList();
+            statuses.Clear();
+            foreach (var app in apps)
+            {
+                try
+                {
+                    var status = await SupervisorClient.GetStatusAsync(new AppId { Id = app.Id });
+                    statuses[app.Id] = new RuntimeSummary(
+                        status.State.ToString(),
+                        status.RestartCount,
+                        status.LastExitCode,
+                        status.MainPid,
+                        status.LastReadyAtUnixMs == 0 ? null : DateTimeOffset.FromUnixTimeMilliseconds(status.LastReadyAtUnixMs));
+                }
+                catch (RpcException)
+                {
+                }
+            }
+        }
+        catch (RpcException)
+        {
+            error = "The daemon is unavailable.";
+        }
+    }
+
+    private static bool IsActive(RuntimeSummary? runtime) => runtime?.State is "Starting" or "Running" or "Stopping";
+
+    private async Task StartAsync(string appId) => await RunOperationAsync(() => SupervisorClient.StartAppAsync(new AppId { Id = appId }).ResponseAsync);
+
+    private async Task StopAsync(string appId) => await RunOperationAsync(() => SupervisorClient.StopAppAsync(new StopRequest { Id = appId }).ResponseAsync);
+
+    private async Task RestartAsync(string appId) => await RunOperationAsync(() => SupervisorClient.RestartAppAsync(new AppId { Id = appId }).ResponseAsync);
+
+    private async Task RunOperationAsync(Func<Task<OpResult>> operation)
+    {
+        try
+        {
+            error = null;
+            await operation();
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.FailedPrecondition)
+        {
+            error = string.IsNullOrWhiteSpace(exception.Status.Detail)
+                ? "The application is not in a state that permits this operation."
+                : exception.Status.Detail;
+        }
+        catch (RpcException)
+        {
+            error = "Unable to update the application lifecycle.";
+        }
+
+        await RefreshAsync();
+    }
+}

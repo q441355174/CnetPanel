@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: dotnet restore CnetPanel.slnx
+      - run: dotnet format CnetPanel.slnx --verify-no-changes --no-restore
+      - run: dotnet build CnetPanel.slnx --configuration Release --no-restore --warnaserror
+      - run: dotnet test CnetPanel.slnx --configuration Release --no-build --warnaserror
+      - run: python scripts/validate_docs.py
+      - run: python scripts/validate_deployment.py
+      - name: Scan tracked files for credential-like values
+        run: |
+          ! git grep -nEI '(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*[^$][^[:space:]]{8,}' -- ':!docs/' ':!.github/workflows/ci.yml'
+
+  integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            project: tests/Tests.Integration.Linux/Tests.Integration.Linux.csproj
+          - os: windows-latest
+            project: tests/Tests.Integration.Windows/Tests.Integration.Windows.csproj
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test ${{ matrix.project }} --configuration Release --warnaserror
+
+  publish:
+    needs: validate
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [linux-x64, linux-arm64, win-x64, win-arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: pwsh
+        run: ./scripts/publish.ps1 -RuntimeIdentifiers ${{ matrix.rid }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netpanel-${{ matrix.rid }}
+          path: artifacts/publish/${{ matrix.rid }}
+          if-no-files-found: error

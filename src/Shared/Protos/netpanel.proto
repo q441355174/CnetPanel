@@ -1,0 +1,126 @@
+syntax = "proto3";
+package netpanel;
+
+service Supervisor {
+  rpc ListApps(Empty) returns (AppList);
+  rpc GetApp(AppId) returns (App);
+  rpc UpsertApp(UpsertAppRequest) returns (App);
+  rpc DeleteApp(DeleteAppRequest) returns (Empty);
+  rpc ReplaceAppSecrets(ReplaceAppSecretsRequest) returns (App);
+  rpc StartApp(AppId) returns (OpResult);
+  rpc StopApp(StopRequest) returns (OpResult);
+  rpc RestartApp(AppId) returns (OpResult);
+  rpc GetStatus(AppId) returns (AppStatus);
+  rpc StreamLogs(LogRequest) returns (stream LogLine);
+  rpc StreamMetrics(AppId) returns (stream MetricSample);
+  rpc ApplyProxyConfig(AppId) returns (OpResult);
+  rpc InspectArtifact(InspectRequest) returns (ArtifactInfo);
+  rpc ListDotnetInstalls(Empty) returns (DotnetInventory);
+  rpc InstallDotnet(InstallDotnetRequest) returns (stream LogLine);
+  rpc UninstallDotnet(UninstallDotnetRequest) returns (OpResult);
+  rpc ListDdns(Empty) returns (DdnsList);
+  rpc UpsertDnsProvider(UpsertDnsProviderRequest) returns (DnsProvider);
+  rpc DeleteDnsProvider(DeleteDnsProviderRequest) returns (Empty);
+  rpc UpsertDdns(UpsertDdnsRequest) returns (DdnsRecord);
+  rpc DeleteDdns(DeleteDdnsRequest) returns (Empty);
+  rpc TriggerDdnsSync(DdnsId) returns (OpResult);
+  rpc GetDetectedIp(Empty) returns (DetectedIp);
+  rpc CheckLogin(LoginCheckRequest) returns (LoginCheckResult);
+  rpc RecordLogin(LoginAttemptRequest) returns (Empty);
+  rpc ListAuditLogs(AuditLogQuery) returns (AuditLogList);
+  rpc BackupDatabase(Empty) returns (BackupInfo);
+  rpc RestoreDatabase(BackupRestoreRequest) returns (OpResult);
+  rpc RollbackDeployment(AppId) returns (OpResult);
+  rpc GetDiskWatermark(Empty) returns (DiskWatermark);
+  rpc RequestHighRiskConfirmation(HighRiskConfirmationRequest) returns (HighRiskConfirmation);
+  rpc OpenFirewallPort(OpenFirewallPortRequest) returns (OpResult);
+  rpc GetDaemonStatus(Empty) returns (DaemonStatus);
+}
+
+message Empty {}
+message BackupInfo { string path = 1; int64 created_at_unix_ms = 2; int64 size_bytes = 3; }
+message BackupRestoreRequest { string path = 1; string confirmation_token = 2; }
+message HighRiskConfirmationRequest { HighRiskOperation operation = 1; string target = 2; }
+message HighRiskConfirmation { string token = 1; int64 expires_at_unix_ms = 2; }
+enum HighRiskOperation { HIGH_RISK_OPERATION_RESTORE_DATABASE = 0; HIGH_RISK_OPERATION_ROLLBACK_DEPLOYMENT = 1; HIGH_RISK_OPERATION_INSTALL_DOTNET = 2; HIGH_RISK_OPERATION_OPEN_FIREWALL_PORT = 3; }
+message DiskWatermark { string root_path = 1; int64 total_bytes = 2; int64 free_bytes = 3; double used_percent = 4; }
+message OpenFirewallPortRequest { int32 port = 1; bool allow_ipv4 = 2; bool allow_ipv6 = 3; string confirmation_token = 4; }
+message DaemonStatus { string platform = 1; int64 started_at_unix_ms = 2; bool database_ready = 3; int32 configured_apps = 4; int32 running_apps = 5; int32 failed_apps = 6; int32 stopped_apps = 7; InotifyHealth inotify_health = 8; int32 inotify_current_instances = 9; int32 inotify_maximum_instances = 10; }
+enum InotifyHealth { INOTIFY_HEALTH_UNSUPPORTED = 0; INOTIFY_HEALTH_READY = 1; INOTIFY_HEALTH_WARNING = 2; INOTIFY_HEALTH_CRITICAL = 3; }
+message AuditLogQuery { int32 page_size = 1; int64 before_unix_ms = 2; string before_id = 3; string action = 4; }
+message AuditLogEntry { string id = 1; string user_id = 2; string action = 3; string target_app_id = 4; string detail = 5; int64 timestamp_unix_ms = 6; string source_ip = 7; }
+message AuditLogList { repeated AuditLogEntry entries = 1; bool has_more = 2; }
+message LoginCheckRequest { string username = 1; string source_ip = 2; }
+message LoginCheckResult { bool allowed = 1; int32 retry_after_sec = 2; }
+message LoginAttemptRequest { string username = 1; string source_ip = 2; bool success = 3; }
+message AppId { string id = 1; string confirmation_token = 2; }
+message DdnsId { string id = 1; }
+message App {
+  string id = 1;
+  int64 version = 2;
+  string name = 3;
+  AppType type = 4;
+  bool enabled = 5;
+  string exec_path = 6;
+  repeated string args = 7;
+  string working_directory = 8;
+  map<string, string> environment_vars = 9;
+  repeated SecretReference secret_refs = 10;
+  string aspnetcore_environment = 11;
+  int32 listen_port = 12;
+  string run_as_user = 13;
+  string dotnet_root = 14;
+  RestartPolicy restart_policy = 15;
+  int32 max_restarts = 16;
+  int32 restart_backoff_base_ms = 17;
+  int32 restart_backoff_max_ms = 18;
+  int32 graceful_stop_timeout_sec = 19;
+  string health_check_url = 20;
+  int32 health_check_interval_sec = 21;
+  int32 readiness_failure_threshold = 22;
+  optional int32 cpu_limit_percent = 23;
+  optional int32 mem_limit_mb = 24;
+  repeated string domains = 25;
+  bool enable_https = 26;
+  string upstream_target = 27;
+  UnavailableRouteMode unavailable_route_mode = 28;
+  ArtifactMetadata artifact = 29;
+}
+message SecretReference { string id = 1; string name = 2; string file_name = 3; }
+message SecretInput { string id = 1; string name = 2; string value = 3; }
+message UpsertAppRequest { App app = 1; int64 expected_version = 2; }
+message DeleteAppRequest { string id = 1; int64 expected_version = 2; }
+message ReplaceAppSecretsRequest { string app_id = 1; int64 expected_version = 2; repeated SecretInput secrets = 3; }
+enum AppType { APP_TYPE_SERVICE = 0; APP_TYPE_WEBSITE = 1; }
+enum RestartPolicy { RESTART_POLICY_ALWAYS = 0; RESTART_POLICY_ON_FAILURE = 1; RESTART_POLICY_NEVER = 2; }
+enum UnavailableRouteMode { UNAVAILABLE_ROUTE_MAINTENANCE = 0; UNAVAILABLE_ROUTE_DISABLED = 1; }
+message AppStatus { string id = 1; string unit_name = 2; State state = 3; int32 main_pid = 4; int32 restart_count = 5; int32 last_exit_code = 6; int64 last_started_at_unix_ms = 7; int64 last_ready_at_unix_ms = 8; double cpu_percent = 9; int64 mem_bytes = 10; }
+enum State { STATE_STOPPED = 0; STATE_STARTING = 1; STATE_RUNNING = 2; STATE_CRASHED = 3; STATE_BACKOFF = 4; STATE_STOPPING = 5; STATE_FAILED = 6; }
+message StopRequest { string id = 1; bool force = 2; }
+message OpResult { bool success = 1; string message = 2; }
+message LogRequest { string id = 1; bool follow = 2; int32 tail_lines = 3; }
+message LogLine { int64 ts_unix_ms = 1; Stream stream = 2; string text = 3; }
+enum Stream { STREAM_STDOUT = 0; STREAM_STDERR = 1; }
+message MetricSample { int64 ts_unix_ms = 1; double cpu_percent = 2; int64 mem_bytes = 3; }
+message AppList { repeated App apps = 1; }
+message InspectRequest { string app_id = 1; }
+message ArtifactInfo { bool is_dotnet = 1; bool is_linux = 2; PublishMode mode = 3; string rid = 4; string tfm = 5; string arch = 6; bool arch_matches_host = 7; bool libc_matches_host = 8; bool runtime_satisfied = 9; bool executable_bit = 10; string suggested_exec = 11; repeated string suggested_args = 12; repeated string problems = 13; }
+message ArtifactMetadata { PublishMode mode = 1; string rid = 2; string tfm = 3; string arch = 4; int64 inspected_at_unix_ms = 5; }
+enum PublishMode { PUBLISH_MODE_FDD = 0; PUBLISH_MODE_SCD = 1; PUBLISH_MODE_SINGLE_FILE = 2; PUBLISH_MODE_AOT = 3; }
+message DotnetInventory { repeated DotnetComponent runtimes = 1; repeated DotnetComponent sdks = 2; }
+message DotnetComponent { string name = 1; string version = 2; string install_root = 3; DotnetSource source = 4; }
+enum DotnetSource { DOTNET_SOURCE_UNKNOWN = 0; DOTNET_SOURCE_PACKAGE_MANAGER = 1; DOTNET_SOURCE_SCRIPT = 2; DOTNET_SOURCE_MANUAL = 3; }
+message InstallDotnetRequest { DotnetKind kind = 1; string channel = 2; InstallMethod method = 3; string confirmation_token = 4; }
+enum DotnetKind { DOTNET_KIND_ASPNETCORE_RUNTIME = 0; DOTNET_KIND_RUNTIME = 1; DOTNET_KIND_SDK = 2; }
+enum InstallMethod { INSTALL_METHOD_PACKAGE_MANAGER = 0; INSTALL_METHOD_SCRIPT = 1; }
+message UninstallDotnetRequest { string name = 1; string version = 2; }
+message DnsProvider { string id = 1; string name = 2; DnsProviderType type = 3; int64 version = 4; bool has_credentials = 5; }
+message UpsertDnsProviderRequest { DnsProvider provider = 1; int64 expected_version = 2; string credentials = 3; }
+message DeleteDnsProviderRequest { string id = 1; int64 expected_version = 2; }
+enum DnsProviderType { DNS_PROVIDER_ALIYUN = 0; DNS_PROVIDER_DNSPOD = 1; DNS_PROVIDER_CLOUDFLARE = 2; }
+message DdnsRecord { string id = 1; int64 version = 2; string provider_id = 3; string domain = 4; string rr = 5; repeated DnsRecordType types = 6; int32 ttl = 7; bool enabled = 8; string last_ipv4 = 9; string last_ipv6 = 10; int64 last_updated_at_unix_ms = 11; string last_status = 12; }
+enum DnsRecordType { DNS_RECORD_TYPE_A = 0; DNS_RECORD_TYPE_AAAA = 1; }
+message DdnsList { repeated DnsProvider providers = 1; repeated DdnsRecord records = 2; }
+message UpsertDdnsRequest { DdnsRecord record = 1; int64 expected_version = 2; }
+message DeleteDdnsRequest { string id = 1; int64 expected_version = 2; }
+message DetectedIp { string ipv4 = 1; string ipv6 = 2; bool ipv4_cgnat_suspected = 3; }

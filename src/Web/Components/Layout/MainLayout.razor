@@ -1,0 +1,32 @@
+﻿@inherits LayoutComponentBase
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject IHttpContextAccessor HttpContextAccessor
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main>
+        <div class="top-row px-4">
+            @if (HttpContextAccessor.HttpContext is { } context)
+            {
+                var tokens = Antiforgery.GetAndStoreTokens(context);
+                <form method="post" action="/logout">
+                    <input name="__RequestVerificationToken" type="hidden" value="@tokens.RequestToken" />
+                    <button class="btn btn-link" type="submit">Sign out</button>
+                </form>
+            }
+        </div>
+
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

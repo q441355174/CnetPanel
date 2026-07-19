@@ -1,0 +1,212 @@
+@page "/maintenance"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrator")]
+@using Grpc.Core
+@using Netpanel
+@inject Supervisor.SupervisorClient SupervisorClient
+
+<PageTitle>Maintenance</PageTitle>
+
+<h1>Maintenance</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+@if (watermark is null)
+{
+    <p>Loading maintenance data…</p>
+}
+else
+{
+    <p>Disk root: @watermark.RootPath | Used: @watermark.UsedPercent.ToString("F2")% | Free: @watermark.FreeBytes bytes</p>
+    <div class="mb-3">
+        <button class="btn btn-primary me-2" @onclick="BackupAsync">Backup database</button>
+        <button class="btn btn-outline-danger" @onclick="RequestRestoreConfirmationAsync" disabled="@(backup is null)">Prepare database restore</button>
+    </div>
+    <h2>Firewall</h2>
+    <div class="row g-2 mb-3">
+        <div class="col"><label>TCP port <InputNumber class="form-control" @bind-Value="firewallPort" /></label></div>
+        <div class="col-auto form-check mt-4"><InputCheckbox class="form-check-input" @bind-Value="allowIpv4" /><label class="form-check-label">IPv4</label></div>
+        <div class="col-auto form-check mt-4"><InputCheckbox class="form-check-input" @bind-Value="allowIpv6" /><label class="form-check-label">IPv6</label></div>
+        <div class="col-auto mt-3"><button class="btn btn-outline-danger" @onclick="RequestFirewallConfirmationAsync">Prepare port opening</button></div>
+    </div>
+    @if (firewallConfirmationToken is not null)
+    {
+        <div class="alert alert-warning" role="alert">
+            Open TCP port @firewallPort (IPv4=@allowIpv4, IPv6=@allowIpv6).
+            <button class="btn btn-danger ms-2" @onclick="OpenFirewallPortAsync">Confirm port opening</button>
+        </div>
+    }
+    @if (restoreConfirmationToken is not null)
+    {
+        <div class="alert alert-warning" role="alert">
+            Restoring replaces the active database with the most recent backup created in this session.
+            <button class="btn btn-danger ms-2" @onclick="RestoreAsync">Confirm restore</button>
+        </div>
+    }
+    @if (backup is not null)
+    {
+        <p>Last backup created: @backup.SizeBytes bytes</p>
+    }
+}
+
+@code {
+    private DiskWatermark? watermark;
+    private BackupInfo? backup;
+    private string? restoreConfirmationToken;
+    private int firewallPort = 443;
+    private bool allowIpv4 = true;
+    private bool allowIpv6 = true;
+    private string? firewallConfirmationToken;
+    private string? message;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            watermark = await SupervisorClient.GetDiskWatermarkAsync(new Empty());
+        }
+        catch (RpcException)
+        {
+            error = "The daemon is unavailable.";
+        }
+    }
+
+    private async Task BackupAsync()
+    {
+        try
+        {
+            error = null;
+            message = null;
+            restoreConfirmationToken = null;
+            backup = await SupervisorClient.BackupDatabaseAsync(new Empty());
+            message = "Database backup created.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to back up the database.";
+        }
+    }
+
+    private async Task RequestRestoreConfirmationAsync()
+    {
+        if (backup is null)
+        {
+            error = "Create a backup before restoring.";
+            return;
+        }
+
+        try
+        {
+            error = null;
+            message = null;
+            restoreConfirmationToken = null;
+            var confirmation = await SupervisorClient.RequestHighRiskConfirmationAsync(new HighRiskConfirmationRequest
+            {
+                Operation = HighRiskOperation.RestoreDatabase,
+                Target = backup.Path,
+            });
+            restoreConfirmationToken = confirmation.Token;
+        }
+        catch (RpcException)
+        {
+            error = "Unable to prepare the database restore.";
+        }
+    }
+
+    private async Task RequestFirewallConfirmationAsync()
+    {
+        try
+        {
+            error = null;
+            message = null;
+            firewallConfirmationToken = null;
+            var confirmation = await SupervisorClient.RequestHighRiskConfirmationAsync(new HighRiskConfirmationRequest
+            {
+                Operation = HighRiskOperation.OpenFirewallPort,
+                Target = FirewallTarget(),
+            });
+            firewallConfirmationToken = confirmation.Token;
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.InvalidArgument)
+        {
+            error = exception.Status.Detail;
+        }
+        catch (RpcException)
+        {
+            error = "Unable to prepare firewall port opening.";
+        }
+    }
+
+    private async Task OpenFirewallPortAsync()
+    {
+        if (firewallConfirmationToken is null)
+        {
+            error = "Prepare the firewall port opening before confirming it.";
+            return;
+        }
+
+        try
+        {
+            error = null;
+            message = null;
+            var result = await SupervisorClient.OpenFirewallPortAsync(new OpenFirewallPortRequest
+            {
+                Port = firewallPort,
+                AllowIpv4 = allowIpv4,
+                AllowIpv6 = allowIpv6,
+                ConfirmationToken = firewallConfirmationToken,
+            });
+            firewallConfirmationToken = null;
+            message = result.Message;
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.FailedPrecondition)
+        {
+            firewallConfirmationToken = null;
+            error = "The firewall confirmation expired or did not match this rule. Prepare it again.";
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.InvalidArgument)
+        {
+            firewallConfirmationToken = null;
+            error = exception.Status.Detail;
+        }
+        catch (RpcException)
+        {
+            firewallConfirmationToken = null;
+            error = "Unable to open the TCP firewall port.";
+        }
+    }
+
+    private string FirewallTarget() => $"tcp:{firewallPort}:ipv4={allowIpv4}:ipv6={allowIpv6}";
+
+    private async Task RestoreAsync()
+    {
+        if (backup is null || restoreConfirmationToken is null)
+        {
+            error = "Prepare the database restore before confirming it.";
+            return;
+        }
+
+        try
+        {
+            await SupervisorClient.RestoreDatabaseAsync(new BackupRestoreRequest { Path = backup.Path, ConfirmationToken = restoreConfirmationToken });
+            restoreConfirmationToken = null;
+            message = "Database restore completed.";
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.FailedPrecondition)
+        {
+            restoreConfirmationToken = null;
+            error = "The restore confirmation expired. Prepare the restore again.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to restore the database.";
+        }
+    }
+}

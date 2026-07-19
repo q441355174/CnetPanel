@@ -1,0 +1,12 @@
+bin/
+obj/
+out/
+artifacts/
+*.db
+*.db-*
+*.bak
+.tmp-ssh-askpass.cmd
+*.user
+*.suo
+.vs/
+.idea/

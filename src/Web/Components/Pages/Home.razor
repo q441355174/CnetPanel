@@ -1,0 +1,65 @@
+﻿@page "/"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrator")]
+@using Grpc.Core
+@using Netpanel
+@inject Supervisor.SupervisorClient SupervisorClient
+
+<PageTitle>NetPanel</PageTitle>
+
+<h1>NetPanel</h1>
+
+<p>Manage applications, runtime services, DDNS records, audit history, and maintenance operations from this local control panel.</p>
+
+<button class="btn btn-outline-secondary mb-3" @onclick="RefreshAsync">Refresh status</button>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (status is null)
+{
+    <p>Loading daemon status…</p>
+}
+else
+{
+    <dl class="row">
+        <dt class="col-sm-3">Control plane</dt><dd class="col-sm-9">Available</dd>
+        <dt class="col-sm-3">Platform</dt><dd class="col-sm-9">@status.Platform</dd>
+        <dt class="col-sm-3">Started</dt><dd class="col-sm-9">@DateTimeOffset.FromUnixTimeMilliseconds(status.StartedAtUnixMs).ToLocalTime().ToString("g")</dd>
+        <dt class="col-sm-3">Database</dt><dd class="col-sm-9">@(status.DatabaseReady ? "Ready" : "Not ready — configuration changes are unavailable")</dd>
+        <dt class="col-sm-3">Applications</dt><dd class="col-sm-9">@status.ConfiguredApps configured · @status.RunningApps active · @status.FailedApps failed · @status.StoppedApps stopped</dd>
+        @if (status.InotifyHealth != InotifyHealth.Unsupported)
+        {
+            <dt class="col-sm-3">Linux file watches</dt><dd class="col-sm-9">@status.InotifyCurrentInstances / @status.InotifyMaximumInstances instances · @status.InotifyHealth</dd>
+        }
+    </dl>
+    @if (status.InotifyHealth is InotifyHealth.Warning or InotifyHealth.Critical)
+    {
+        <div class="alert @(status.InotifyHealth == InotifyHealth.Critical ? "alert-danger" : "alert-warning")" role="alert">
+            Linux inotify capacity is nearly exhausted. Increase <code>fs.inotify.max_user_instances</code> before systemd or file monitoring degrades.
+        </div>
+    }
+}
+
+<a class="btn btn-primary" href="applications">Manage applications</a>
+
+@code {
+    private DaemonStatus? status;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            error = null;
+            status = await SupervisorClient.GetDaemonStatusAsync(new Empty());
+        }
+        catch (RpcException)
+        {
+            status = null;
+            error = "The daemon control plane is unavailable.";
+        }
+    }
+}

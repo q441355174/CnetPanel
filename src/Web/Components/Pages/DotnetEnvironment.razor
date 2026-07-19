@@ -1,0 +1,156 @@
+@page "/dotnet"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrator")]
+@using Grpc.Core
+@using Netpanel
+@inject Supervisor.SupervisorClient SupervisorClient
+
+<PageTitle>.NET environment</PageTitle>
+
+<h1>.NET environment</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+else if (inventory is null)
+{
+    <p>Loading runtimes and SDKs…</p>
+}
+else
+{
+    <div class="mb-3">
+        <button class="btn btn-outline-primary me-2" @onclick="RequestInstallConfirmationAsync">Prepare ASP.NET Core runtime installation</button>
+        <button class="btn btn-secondary" @onclick="() => UninstallAsync()">Validate uninstall</button>
+    </div>
+    @if (installConfirmationToken is not null)
+    {
+        <div class="alert alert-warning" role="alert">
+            Installing the ASP.NET Core runtime changes this machine.
+            <button class="btn btn-danger ms-2" @onclick="InstallAsync">Confirm installation</button>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(installLog))
+    {
+        <pre>@installLog</pre>
+    }
+    <h2>Runtimes</h2>
+    <table class="table">
+        <thead><tr><th>Name</th><th>Version</th><th>Install root</th><th>Source</th></tr></thead>
+        <tbody>
+            @foreach (var runtime in inventory.Runtimes)
+            {
+                <tr><td>@runtime.Name</td><td>@runtime.Version</td><td>@runtime.InstallRoot</td><td>@runtime.Source</td></tr>
+            }
+        </tbody>
+    </table>
+
+    <h2>SDKs</h2>
+    <table class="table">
+        <thead><tr><th>Name</th><th>Version</th><th>Install root</th><th>Source</th></tr></thead>
+        <tbody>
+            @foreach (var sdk in inventory.Sdks)
+            {
+                <tr><td>@sdk.Name</td><td>@sdk.Version</td><td>@sdk.InstallRoot</td><td>@sdk.Source</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private DotnetInventory? inventory;
+    private string installLog = string.Empty;
+    private string? installConfirmationToken;
+    private string? message;
+    private string? error;
+    private string uninstallTargetName = "Microsoft.AspNetCore.App";
+    private string uninstallTargetVersion = "10.0.0";
+
+    private async Task RequestInstallConfirmationAsync()
+    {
+        try
+        {
+            error = null;
+            message = null;
+            installConfirmationToken = null;
+            var confirmation = await SupervisorClient.RequestHighRiskConfirmationAsync(new HighRiskConfirmationRequest
+            {
+                Operation = HighRiskOperation.InstallDotnet,
+                Target = $"{DotnetKind.AspnetcoreRuntime}:10.0:{InstallMethod.Script}",
+            });
+            installConfirmationToken = confirmation.Token;
+        }
+        catch (RpcException)
+        {
+            error = "Unable to prepare the runtime installation.";
+        }
+    }
+
+    private async Task InstallAsync()
+    {
+        if (installConfirmationToken is null)
+        {
+            error = "Prepare the runtime installation before confirming it.";
+            return;
+        }
+
+        try
+        {
+            installLog = string.Empty;
+            using var stream = SupervisorClient.InstallDotnet(new InstallDotnetRequest
+            {
+                Kind = DotnetKind.AspnetcoreRuntime,
+                Channel = "10.0",
+                Method = InstallMethod.Script,
+                ConfirmationToken = installConfirmationToken,
+            });
+            while (await stream.ResponseStream.MoveNext(CancellationToken.None))
+            {
+                installLog += stream.ResponseStream.Current.Text + Environment.NewLine;
+            }
+
+            installConfirmationToken = null;
+            message = "Runtime installation completed.";
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.FailedPrecondition)
+        {
+            installConfirmationToken = null;
+            error = "The installation confirmation expired. Prepare the installation again.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to install the selected runtime.";
+        }
+    }
+
+    private async Task UninstallAsync()
+    {
+        try
+        {
+            error = null;
+            message = null;
+            var result = await SupervisorClient.UninstallDotnetAsync(new UninstallDotnetRequest { Name = uninstallTargetName, Version = uninstallTargetVersion });
+            installLog = result.Message;
+            message = "Runtime uninstall validation completed.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to validate the uninstall request.";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            inventory = await SupervisorClient.ListDotnetInstallsAsync(new Empty());
+        }
+        catch (RpcException)
+        {
+            error = "The daemon is unavailable.";
+        }
+    }
+}

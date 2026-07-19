@@ -1,0 +1,247 @@
+@page "/ddns"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrator")]
+@using Grpc.Core
+@using Netpanel
+@inject Supervisor.SupervisorClient SupervisorClient
+
+<PageTitle>DDNS</PageTitle>
+
+<h1>DDNS</h1>
+
+<button class="btn btn-outline-secondary mb-3" @onclick="RefreshAsync">Refresh</button>
+
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (detectedIp is not null)
+{
+    <p>IPv4: @detectedIp.Ipv4 | IPv6: @detectedIp.Ipv6 | CGNAT: @detectedIp.Ipv4CgnatSuspected</p>
+}
+
+<h2>DNS providers</h2>
+<EditForm Model="providerModel" OnValidSubmit="SaveProviderAsync">
+    <div class="row g-2 mb-3">
+        <div class="col"><InputText class="form-control" @bind-Value="providerModel.Name" placeholder="Provider name" /></div>
+        <div class="col">
+            <InputSelect class="form-select" @bind-Value="providerType">
+                <option value="@DnsProviderType.DnsProviderAliyun">Aliyun</option>
+                <option value="@DnsProviderType.DnsProviderDnspod">DNSPod</option>
+                <option value="@DnsProviderType.DnsProviderCloudflare">Cloudflare</option>
+            </InputSelect>
+        </div>
+        <div class="col"><InputText class="form-control" @bind-Value="providerCredentials" placeholder="Credentials" /></div>
+        <div class="col-auto"><button class="btn btn-primary" type="submit">Save provider</button></div>
+    </div>
+</EditForm>
+
+@if (providers is not null)
+{
+    <table class="table">
+        <thead><tr><th>Name</th><th>Type</th><th>Credentials</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var provider in providers)
+            {
+                <tr>
+                    <td>@provider.Name</td>
+                    <td>@provider.Type</td>
+                    <td>@(provider.HasCredentials ? "Configured" : "Missing")</td>
+                    <td><button class="btn btn-sm btn-danger" @onclick="() => DeleteProviderAsync(provider)">Delete</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h2>DDNS records</h2>
+<EditForm Model="recordModel" OnValidSubmit="SaveRecordAsync">
+    <div class="row g-2 mb-3">
+        <div class="col">
+            <InputSelect class="form-select" @bind-Value="recordModel.ProviderId">
+                <option value="">Select provider</option>
+                @foreach (var provider in providers ?? [])
+                {
+                    <option value="@provider.Id">@provider.Name</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="col"><InputText class="form-control" @bind-Value="recordModel.Domain" placeholder="example.com" /></div>
+        <div class="col"><InputText class="form-control" @bind-Value="recordModel.Rr" placeholder="root-or-subdomain" /></div>
+        <div class="col"><InputNumber class="form-control" @bind-Value="recordModel.Ttl" /></div>
+        <div class="col-auto form-check mt-2"><InputCheckbox class="form-check-input" @bind-Value="useIpv4" /><label class="form-check-label">A</label></div>
+        <div class="col-auto form-check mt-2"><InputCheckbox class="form-check-input" @bind-Value="useIpv6" /><label class="form-check-label">AAAA</label></div>
+        <div class="col-auto form-check mt-2"><InputCheckbox class="form-check-input" @bind-Value="recordModel.Enabled" /><label class="form-check-label">Enabled</label></div>
+        <div class="col-auto"><button class="btn btn-primary" type="submit">Save record</button></div>
+    </div>
+</EditForm>
+
+@if (records is null)
+{
+    <p>Loading DDNS records…</p>
+}
+else
+{
+    <table class="table">
+        <thead><tr><th>Domain</th><th>RR</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var record in records)
+            {
+                <tr>
+                    <td>@record.Domain</td>
+                    <td>@record.Rr</td>
+                    <td>@record.LastStatus</td>
+                    <td>
+                        <button class="btn btn-sm btn-primary me-1" @onclick="() => TriggerAsync(record.Id)">Sync now</button>
+                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteRecordAsync(record)">Delete</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private DetectedIp? detectedIp;
+    private List<Netpanel.DdnsRecord>? records;
+    private List<Netpanel.DnsProvider>? providers;
+    private Netpanel.DnsProvider providerModel = new();
+    private DnsProviderType providerType = DnsProviderType.DnsProviderAliyun;
+    private string providerCredentials = string.Empty;
+    private Netpanel.DdnsRecord recordModel = new() { Ttl = 600, Enabled = true };
+    private bool useIpv4 = true;
+    private bool useIpv6;
+    private string? message;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            error = null;
+            detectedIp = await SupervisorClient.GetDetectedIpAsync(new Empty());
+            var list = await SupervisorClient.ListDdnsAsync(new Empty());
+            providers = list.Providers.ToList();
+            records = list.Records.ToList();
+        }
+        catch (RpcException)
+        {
+            error = "The daemon is unavailable.";
+        }
+    }
+
+    private async Task SaveProviderAsync()
+    {
+        try
+        {
+            providerModel.Type = providerType;
+            providerModel = await SupervisorClient.UpsertDnsProviderAsync(new UpsertDnsProviderRequest
+            {
+                Provider = providerModel,
+                ExpectedVersion = providerModel.Version,
+                Credentials = providerCredentials,
+            });
+            providerCredentials = string.Empty;
+            message = "DNS provider saved.";
+            await RefreshAsync();
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            error = "This provider was changed elsewhere. Refresh and try again.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to save the provider.";
+        }
+    }
+
+    private async Task DeleteProviderAsync(Netpanel.DnsProvider provider)
+    {
+        try
+        {
+            await SupervisorClient.DeleteDnsProviderAsync(new DeleteDnsProviderRequest { Id = provider.Id, ExpectedVersion = provider.Version });
+            message = "DNS provider deleted.";
+            await RefreshAsync();
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            error = "This provider was changed elsewhere. Refresh and try again.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to delete the provider.";
+        }
+    }
+
+    private async Task SaveRecordAsync()
+    {
+        try
+        {
+            recordModel.Types_.Clear();
+            if (useIpv4)
+            {
+                recordModel.Types_.Add(Netpanel.DnsRecordType.A);
+            }
+
+            if (useIpv6)
+            {
+                recordModel.Types_.Add(Netpanel.DnsRecordType.Aaaa);
+            }
+
+            recordModel = await SupervisorClient.UpsertDdnsAsync(new UpsertDdnsRequest { Record = recordModel, ExpectedVersion = recordModel.Version });
+            message = "DDNS record saved.";
+            await RefreshAsync();
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            error = "This record was changed elsewhere. Refresh and try again.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to save the DDNS record.";
+        }
+    }
+
+    private async Task DeleteRecordAsync(Netpanel.DdnsRecord record)
+    {
+        try
+        {
+            await SupervisorClient.DeleteDdnsAsync(new DeleteDdnsRequest { Id = record.Id, ExpectedVersion = record.Version });
+            message = "DDNS record deleted.";
+            await RefreshAsync();
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            error = "This record was changed elsewhere. Refresh and try again.";
+        }
+        catch (RpcException)
+        {
+            error = "Unable to delete the DDNS record.";
+        }
+    }
+
+    private async Task TriggerAsync(string id)
+    {
+        try
+        {
+            var result = await SupervisorClient.TriggerDdnsSyncAsync(new DdnsId { Id = id });
+            message = result.Message;
+            await RefreshAsync();
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.FailedPrecondition)
+        {
+            error = exception.Status.Detail;
+        }
+        catch (RpcException)
+        {
+            error = "Unable to trigger DDNS synchronization.";
+        }
+    }
+}
