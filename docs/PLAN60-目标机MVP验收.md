@@ -46,7 +46,8 @@
   - 通过：自包含 `linux-x64` SHA-256、systemd daemon 启动、Unix Socket/密钥权限、inotify 配额修复后 Ready、Caddy validate/reload/非法配置拒绝与回滚、UFW IPv4/IPv6 TCP 规则创建与删除、enabled 业务 service 在 daemon 重启后保留、disabled 业务 service 被对账停止、网站未就绪 503 与就绪后 reverse_proxy 200 切流
   - 遗留：公网 HTTPS/证书申请未验；UFW 现保持启用并仅放行 OpenSSH
 - RHEL VM：跳过（用户决定，2026-07-19）
-- Windows 11 本机：部分通过（2026-07-19 PLAN74 + PLAN75）
+- Windows 11 本机：部分通过（2026-07-19 PLAN74 + PLAN75 + PLAN76）
   - 通过：`win-x64` 自包含发布；隔离安装与 `NetPanelDaemon`/`NetPanelWeb` 服务；Web 回环监听；主密钥/SQLite 分域；Named Pipe DACL（用户拒绝、SYSTEM/Web 可用）；`netpanel-app-*` 账户与目录 ACL；Worker/S4U/状态文件/Event Log；daemon 重启后业务保留与认领；防火墙规则创建与清理；InstallRoot/apps 校验与启动短复验
   - 已补：安装脚本复制发布产物/worker 旁路；`Deployment:ApplicationRoot` 并入校验根；HTTP 回环 cookie Secure 策略
-  - 遗留：Windows Caddy 站点切流与公网证书未验；`win-arm64` 未做实机验收
+  - PLAN76 已补/复验：隔离 Caddy 2.11.4；启动前/停止 503；就绪 reverse_proxy 200；validate 拒绝非法配置；reload 失败保留 last-known-good；daemon 需显式 `Caddy:ExecutablePath/ConfigurationPath`
+  - 遗留：公网 HTTPS/证书未验；`win-arm64` 未做实机验收

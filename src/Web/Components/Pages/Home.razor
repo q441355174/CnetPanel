@@ -6,11 +6,15 @@
 
 <PageTitle>NetPanel</PageTitle>
 
-<h1>NetPanel</h1>
-
-<p>Manage applications, runtime services, DDNS records, audit history, and maintenance operations from this local control panel.</p>
-
-<button class="btn btn-outline-secondary mb-3" @onclick="RefreshAsync">Refresh status</button>
+<section class="page-hero hero-card">
+    <p class="eyebrow">Operations center</p>
+    <h1>NetPanel</h1>
+    <p>Manage applications, runtime services, DDNS records, audit history, and maintenance operations from one local control plane.</p>
+    <div class="toolbar mb-0">
+        <button class="btn btn-outline-secondary" @onclick="RefreshAsync">Refresh status</button>
+        <a class="btn btn-primary" href="applications">Manage applications</a>
+    </div>
+</section>
 
 @if (error is not null)
 {
@@ -18,21 +22,40 @@
 }
 else if (status is null)
 {
-    <p>Loading daemon status…</p>
+    <div class="empty-state">
+        <p class="mb-0">Loading daemon status…</p>
+    </div>
 }
 else
 {
-    <dl class="row">
-        <dt class="col-sm-3">Control plane</dt><dd class="col-sm-9">Available</dd>
-        <dt class="col-sm-3">Platform</dt><dd class="col-sm-9">@status.Platform</dd>
-        <dt class="col-sm-3">Started</dt><dd class="col-sm-9">@DateTimeOffset.FromUnixTimeMilliseconds(status.StartedAtUnixMs).ToLocalTime().ToString("g")</dd>
-        <dt class="col-sm-3">Database</dt><dd class="col-sm-9">@(status.DatabaseReady ? "Ready" : "Not ready — configuration changes are unavailable")</dd>
-        <dt class="col-sm-3">Applications</dt><dd class="col-sm-9">@status.ConfiguredApps configured · @status.RunningApps active · @status.FailedApps failed · @status.StoppedApps stopped</dd>
+    <section class="metric-grid">
+        <article class="metric-card">
+            <p class="metric-label">Control plane</p>
+            <p class="metric-value">Available</p>
+        </article>
+        <article class="metric-card">
+            <p class="metric-label">Platform</p>
+            <p class="metric-value">@status.Platform</p>
+        </article>
+        <article class="metric-card">
+            <p class="metric-label">Database</p>
+            <p class="metric-value">@(status.DatabaseReady ? "Ready" : "Not ready")</p>
+        </article>
+        <article class="metric-card">
+            <p class="metric-label">Applications</p>
+            <p class="metric-value">@status.ConfiguredApps</p>
+        </article>
+    </section>
+
+    <dl class="detail-grid">
+        <div><dt>Started</dt><dd>@DateTimeOffset.FromUnixTimeMilliseconds(status.StartedAtUnixMs).ToLocalTime().ToString("g")</dd></div>
+        <div><dt>Runtime state</dt><dd>@status.RunningApps active · @status.FailedApps failed · @status.StoppedApps stopped</dd></div>
         @if (status.InotifyHealth != InotifyHealth.Unsupported)
         {
-            <dt class="col-sm-3">Linux file watches</dt><dd class="col-sm-9">@status.InotifyCurrentInstances / @status.InotifyMaximumInstances instances · @status.InotifyHealth</dd>
+            <div><dt>Linux file watches</dt><dd>@status.InotifyCurrentInstances / @status.InotifyMaximumInstances · @status.InotifyHealth</dd></div>
         }
     </dl>
+
     @if (status.InotifyHealth is InotifyHealth.Warning or InotifyHealth.Critical)
     {
         <div class="alert @(status.InotifyHealth == InotifyHealth.Critical ? "alert-danger" : "alert-warning")" role="alert">
@@ -40,8 +63,6 @@ else
         </div>
     }
 }
-
-<a class="btn btn-primary" href="applications">Manage applications</a>
 
 @code {
     private DaemonStatus? status;

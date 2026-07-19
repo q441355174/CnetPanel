@@ -6,7 +6,10 @@
 
 <PageTitle>Maintenance</PageTitle>
 
-<h1>Maintenance</h1>
+<section class="page-hero">
+    <p class="eyebrow">Operations</p>
+    <h1>Maintenance</h1>
+</section>
 
 @if (error is not null)
 {
@@ -19,12 +22,26 @@
 
 @if (watermark is null)
 {
-    <p>Loading maintenance data…</p>
+    <div class="empty-state"><p class="mb-0">Loading maintenance data…</p></div>
 }
 else
 {
-    <p>Disk root: @watermark.RootPath | Used: @watermark.UsedPercent.ToString("F2")% | Free: @watermark.FreeBytes bytes</p>
-    <div class="mb-3">
+    <section class="metric-grid mb-4">
+        <article class="metric-card">
+            <p class="metric-label">Disk root</p>
+            <p class="metric-value">@watermark.RootPath</p>
+        </article>
+        <article class="metric-card">
+            <p class="metric-label">Used</p>
+            <p class="metric-value">@watermark.UsedPercent.ToString("F2")%</p>
+        </article>
+        <article class="metric-card">
+            <p class="metric-label">Free</p>
+            <p class="metric-value">@watermark.FreeBytes</p>
+        </article>
+    </section>
+    <section class="section-card">
+    <div class="toolbar">
         <button class="btn btn-primary me-2" @onclick="BackupAsync">Backup database</button>
         <button class="btn btn-outline-danger" @onclick="RequestRestoreConfirmationAsync" disabled="@(backup is null)">Prepare database restore</button>
     </div>
@@ -51,8 +68,9 @@ else
     }
     @if (backup is not null)
     {
-        <p>Last backup created: @backup.SizeBytes bytes</p>
+        <p class="mb-0">Last backup created: @backup.SizeBytes bytes</p>
     }
+    </section>
 }
 
 @code {

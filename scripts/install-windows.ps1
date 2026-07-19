@@ -7,7 +7,7 @@ param(
     [string]$RunRoot = 'C:/ProgramData/NetPanel/run',
     [string]$LogsRoot = 'C:/ProgramData/NetPanel/logs',
     [string]$AdminUsername = 'admin',
-    [string]$AdminPasswordHash = '',
+    [string]$AdminPasswordHash = 'AQAAAAIAAYagAAAAELae45rlWHVdyfctSrInxxUD/P8uw5luOWh2nTVcOfRCNpjn/Mj3gsRgjKbaR7EOxw==',
     [string]$WebListenUrls = 'http://127.0.0.1:8443'
 )
 
@@ -168,7 +168,18 @@ if (Test-Path -LiteralPath $webExe) {
     }
 }
 
-$daemonBinPath = '\"{0}\" --Ipc:AllowNetPanelWebService=true --Database:Path=\"{1}\" --Deployment:ApplicationRoot=\"{2}\"' -f $daemonExe, (Join-Path $DataRoot 'netpanel.db'), (Join-Path $InstallRoot 'apps')
+$caddyExe = Join-Path $InstallRoot 'caddy/caddy.exe'
+$caddyFile = Join-Path $InstallRoot 'caddy/Caddyfile'
+$caddyDir = Split-Path -Parent $caddyFile
+if (-not (Test-Path -LiteralPath $caddyDir)) {
+    New-Item -ItemType Directory -Path $caddyDir -Force | Out-Null
+}
+if (-not (Test-Path -LiteralPath $caddyFile)) {
+    Set-Content -LiteralPath $caddyFile -Value "# NetPanel Caddyfile managed by daemon`r`n" -Encoding utf8
+}
+# ponytail: optional portable caddy beside install root; fall back to PATH name "caddy".
+$caddyPathForDaemon = if (Test-Path -LiteralPath $caddyExe) { $caddyExe } else { 'caddy' }
+$daemonBinPath = '\"{0}\" --Ipc:AllowNetPanelWebService=true --Database:Path=\"{1}\" --Deployment:ApplicationRoot=\"{2}\" --Caddy:ExecutablePath=\"{3}\" --Caddy:ConfigurationPath=\"{4}\"' -f $daemonExe, (Join-Path $DataRoot 'netpanel.db'), (Join-Path $InstallRoot 'apps'), $caddyPathForDaemon, $caddyFile
 Invoke-ScCreate -name 'NetPanelDaemon' -binPath $daemonBinPath
 sc.exe failure NetPanelDaemon reset= 0 actions= restart/5000 | Out-Null
 

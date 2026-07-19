@@ -6,10 +6,16 @@
 
 <PageTitle>Applications</PageTitle>
 
-<h1>Applications</h1>
+<section class="page-hero">
+    <p class="eyebrow">Fleet</p>
+    <h1>Applications</h1>
+    <p>Track runtime state, readiness and restart history for every managed service and website.</p>
+</section>
 
-<a class="btn btn-primary mb-3" href="applications/new">Create application</a>
-<button class="btn btn-outline-secondary mb-3 ms-2" @onclick="RefreshAsync">Refresh</button>
+<div class="toolbar">
+    <a class="btn btn-primary" href="applications/new">Create application</a>
+    <button class="btn btn-outline-secondary" @onclick="RefreshAsync">Refresh</button>
+</div>
 
 @if (error is not null)
 {
@@ -18,42 +24,49 @@
 
 @if (apps is null)
 {
-    <p>Loading applications…</p>
+    <div class="empty-state"><p class="mb-0">Loading applications…</p></div>
 }
 else if (apps.Count == 0)
 {
-    <p>No managed applications have been configured.</p>
+    <div class="empty-state"><p class="mb-0">No managed applications have been configured.</p></div>
 }
 else
 {
-    <table class="table">
-        <thead><tr><th>Application</th><th>Status</th><th>Restarts</th><th>Last exit</th><th>Ready at</th><th>PID</th><th></th></tr></thead>
-        <tbody>
-            @foreach (var app in apps)
-            {
-                var runtime = statuses.GetValueOrDefault(app.Id);
-                <tr>
-                    <td><a href="@($"applications/{app.Id}")">@app.Name</a></td>
-                    <td>@(runtime?.State ?? "Unavailable")</td>
-                    <td>@(runtime?.RestartCount.ToString() ?? "—")</td>
-                    <td>@(runtime?.LastExitCode.ToString() ?? "—")</td>
-                    <td>@(runtime?.LastReadyAtUtc?.ToLocalTime().ToString("g") ?? "—")</td>
-                    <td>@(runtime?.ProcessId.ToString() ?? "—")</td>
-                    <td>
-                        @if (app.Enabled && !IsActive(runtime))
-                        {
-                            <button class="btn btn-sm btn-success" @onclick="() => StartAsync(app.Id)">Start</button>
-                        }
-                        @if (IsActive(runtime))
-                        {
-                            <button class="btn btn-sm btn-warning" @onclick="() => RestartAsync(app.Id)">Restart</button>
-                            <button class="btn btn-sm btn-danger" @onclick="() => StopAsync(app.Id)">Stop</button>
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    <div class="table-wrap">
+        <table class="table align-middle">
+            <thead><tr><th>Application</th><th>Status</th><th>Restarts</th><th>Last exit</th><th>Ready at</th><th>PID</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+                @foreach (var app in apps)
+                {
+                    var runtime = statuses.GetValueOrDefault(app.Id);
+                    <tr>
+                        <td>
+                            <a href="@($"applications/{app.Id}")">@app.Name</a>
+                            <div class="small text-secondary">@(app.Enabled ? "Enabled" : "Disabled")</div>
+                        </td>
+                        <td>@(runtime?.State ?? "Unavailable")</td>
+                        <td>@(runtime?.RestartCount.ToString() ?? "—")</td>
+                        <td>@(runtime?.LastExitCode.ToString() ?? "—")</td>
+                        <td>@(runtime?.LastReadyAtUtc?.ToLocalTime().ToString("g") ?? "—")</td>
+                        <td>@(runtime?.ProcessId.ToString() ?? "—")</td>
+                        <td class="text-end">
+                            @if (app.Enabled && !IsActive(runtime))
+                            {
+                                <button class="btn btn-sm btn-success" @onclick="() => StartAsync(app.Id)">Start</button>
+                            }
+                            @if (IsActive(runtime))
+                            {
+                                <div class="d-inline-flex gap-2">
+                                    <button class="btn btn-sm btn-warning" @onclick="() => RestartAsync(app.Id)">Restart</button>
+                                    <button class="btn btn-sm btn-danger" @onclick="() => StopAsync(app.Id)">Stop</button>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
 }
 
 @code {

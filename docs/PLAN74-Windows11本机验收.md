@@ -39,4 +39,5 @@
   - 通过：`win-x64` 自包含发布；隔离前缀 `C:\NetPanelTest` + `ProgramData\NetPanel`；`NetPanelDaemon`/`NetPanelWeb` 服务启动；Web 回环 `127.0.0.1:8443`；`master.key` 与 SQLite 分域；Named Pipe 普通用户拒绝、SYSTEM/Web 服务可访问；`netpanel-app-demo1` 账户与目录 RX+显式 DENY write ACL；Worker + S4U 低权启动、状态文件、Event Log；daemon 重启后 demo PID/worker PID 保留且可重新认领；防火墙 `NetPanel TCP 18080` 创建与删除；InstallRoot/apps 校验与启动短复验
   - 已补：`scripts/install-windows.ps1` 复制发布产物、worker 旁路 daemon、Database/ApplicationRoot 服务参数、Program Files 引号
   - PLAN75 已补：`Deployment:ApplicationRoot` 并入 `AppValidationOptions`；HTTP 回环 cookie Secure 改为 `SameAsRequest`
-  - 遗留：未验 Windows Caddy 站点切流与公网证书
+  - PLAN76 已补：Windows 隔离 Caddy 503→200 切流与 reload 回滚
+  - 遗留：公网 HTTPS/证书未验

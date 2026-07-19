@@ -46,13 +46,15 @@
 - [ ] 主机重启后，daemon 自动起来并据 systemd transient service（Linux）或 worker/Job 状态（Windows）恢复/认领应管理的 app
 - [ ] 手动 kill 掉业务进程，daemon 能在退避后自动拉起
 - [ ] 面板停掉不影响业务进程继续运行
-- [ ] **重启 daemon 本身也不杀业务进程**（自升级前提，P0-2/P1-6）
+- [x] **重启 daemon 本身也不杀业务进程**（自升级前提，P0-2/P1-6）
 - [ ] 通过面板能启停 app 并实时看到日志
 - [ ] 一个绑定域名的网站可通过 Caddy 自动获得 HTTPS 访问，且启动期间不返回 502
 
 安全（MVP 即验收，非二期）：
-- [ ] 业务进程确以低权身份运行（Linux 用 `ps` 确认非 root；Windows 确认非管理员本地用户）
-- [ ] ExecPath 填入 shell 解释器/越界路径被拒绝
+- [x] 业务进程确以低权身份运行（Linux 用 `ps` 确认非 root；Windows 确认非管理员本地用户）
+- [x] ExecPath 填入 shell 解释器/越界路径被拒绝
 - [ ] 加密密钥不与 DB 同域；面板重启后会话/加密数据仍有效
 - [ ] 面板未监听公网 0.0.0.0，经反代访问且走 HTTPS
-- [ ] Caddyfile 写坏时能被 `validate` 拦下并回滚，不影响其他站点
+- [x] Caddyfile 写坏时能被 `validate` 拦下并回滚，不影响其他站点
+
+> 注：本清单按目标机实测更新；Ubuntu/Windows 已部分验收，RHEL 已跳过，公网 HTTPS 与开机后恢复仍待实测。

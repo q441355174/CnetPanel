@@ -6,9 +6,14 @@
 
 <PageTitle>DDNS</PageTitle>
 
-<h1>DDNS</h1>
+<section class="page-hero">
+    <p class="eyebrow">Networking</p>
+    <h1>DDNS</h1>
+</section>
 
-<button class="btn btn-outline-secondary mb-3" @onclick="RefreshAsync">Refresh</button>
+<div class="toolbar">
+    <button class="btn btn-outline-secondary" @onclick="RefreshAsync">Refresh</button>
+</div>
 
 @if (message is not null)
 {
@@ -22,11 +27,25 @@
 
 @if (detectedIp is not null)
 {
-    <p>IPv4: @detectedIp.Ipv4 | IPv6: @detectedIp.Ipv6 | CGNAT: @detectedIp.Ipv4CgnatSuspected</p>
+    <section class="metric-grid mb-4">
+        <article class="metric-card">
+            <p class="metric-label">IPv4</p>
+            <p class="metric-value">@(string.IsNullOrWhiteSpace(detectedIp.Ipv4) ? "—" : detectedIp.Ipv4)</p>
+        </article>
+        <article class="metric-card">
+            <p class="metric-label">IPv6</p>
+            <p class="metric-value">@(string.IsNullOrWhiteSpace(detectedIp.Ipv6) ? "—" : detectedIp.Ipv6)</p>
+        </article>
+        <article class="metric-card">
+            <p class="metric-label">CGNAT</p>
+            <p class="metric-value">@(detectedIp.Ipv4CgnatSuspected ? "Suspected" : "No")</p>
+        </article>
+    </section>
 }
 
-<h2>DNS providers</h2>
-<EditForm Model="providerModel" OnValidSubmit="SaveProviderAsync">
+<section class="section-card mb-4">
+    <h2>DNS providers</h2>
+    <EditForm Model="providerModel" OnValidSubmit="SaveProviderAsync">
     <div class="row g-2 mb-3">
         <div class="col"><InputText class="form-control" @bind-Value="providerModel.Name" placeholder="Provider name" /></div>
         <div class="col">
@@ -43,24 +62,28 @@
 
 @if (providers is not null)
 {
-    <table class="table">
-        <thead><tr><th>Name</th><th>Type</th><th>Credentials</th><th></th></tr></thead>
-        <tbody>
-            @foreach (var provider in providers)
-            {
-                <tr>
-                    <td>@provider.Name</td>
-                    <td>@provider.Type</td>
-                    <td>@(provider.HasCredentials ? "Configured" : "Missing")</td>
-                    <td><button class="btn btn-sm btn-danger" @onclick="() => DeleteProviderAsync(provider)">Delete</button></td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    <div class="table-wrap">
+        <table class="table align-middle">
+            <thead><tr><th>Name</th><th>Type</th><th>Credentials</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+                @foreach (var provider in providers)
+                {
+                    <tr>
+                        <td>@provider.Name</td>
+                        <td>@provider.Type</td>
+                        <td>@(provider.HasCredentials ? "Configured" : "Missing")</td>
+                        <td class="text-end"><button class="btn btn-sm btn-danger" @onclick="() => DeleteProviderAsync(provider)">Delete</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
 }
+</section>
 
-<h2>DDNS records</h2>
-<EditForm Model="recordModel" OnValidSubmit="SaveRecordAsync">
+<section class="section-card">
+    <h2>DDNS records</h2>
+    <EditForm Model="recordModel" OnValidSubmit="SaveRecordAsync">
     <div class="row g-2 mb-3">
         <div class="col">
             <InputSelect class="form-select" @bind-Value="recordModel.ProviderId">
@@ -81,30 +104,35 @@
     </div>
 </EditForm>
 
-@if (records is null)
-{
-    <p>Loading DDNS records…</p>
-}
-else
-{
-    <table class="table">
-        <thead><tr><th>Domain</th><th>RR</th><th>Status</th><th></th></tr></thead>
-        <tbody>
-            @foreach (var record in records)
-            {
-                <tr>
-                    <td>@record.Domain</td>
-                    <td>@record.Rr</td>
-                    <td>@record.LastStatus</td>
-                    <td>
-                        <button class="btn btn-sm btn-primary me-1" @onclick="() => TriggerAsync(record.Id)">Sync now</button>
-                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteRecordAsync(record)">Delete</button>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-}
+    @if (records is null)
+    {
+        <p>Loading DDNS records…</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table align-middle">
+                <thead><tr><th>Domain</th><th>RR</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var record in records)
+                    {
+                        <tr>
+                            <td>@record.Domain</td>
+                            <td>@record.Rr</td>
+                            <td>@record.LastStatus</td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-2">
+                                    <button class="btn btn-sm btn-primary" @onclick="() => TriggerAsync(record.Id)">Sync now</button>
+                                    <button class="btn btn-sm btn-danger" @onclick="() => DeleteRecordAsync(record)">Delete</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
 
 @code {
     private DetectedIp? detectedIp;

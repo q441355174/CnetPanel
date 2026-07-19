@@ -8,7 +8,10 @@
 
 <PageTitle>Application editor</PageTitle>
 
-<h1>@(ApplicationId == Guid.Empty ? "Create application" : "Edit application")</h1>
+<section class="page-hero">
+    <p class="eyebrow">Configuration</p>
+    <h1>@(ApplicationId == Guid.Empty ? "Create application" : "Edit application")</h1>
+</section>
 
 @if (error is not null)
 {
@@ -19,7 +22,7 @@
     <div class="alert alert-success" role="status">@message</div>
 }
 
-<EditForm Model="model" OnValidSubmit="SaveAsync">
+<EditForm class="form-shell" Model="model" OnValidSubmit="SaveAsync">
     <DataAnnotationsValidator />
     <div class="mb-3"><label>Name <InputText class="form-control" @bind-Value="model.Name" /></label></div>
     <div class="mb-3"><label>Type <InputSelect class="form-select" @bind-Value="model.Type"><option value="@AppType.Service">Service</option><option value="@AppType.Website">Website</option></InputSelect></label></div>

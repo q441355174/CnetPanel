@@ -97,6 +97,8 @@ if "Copy-WorkerBesideDaemon" not in windows_install_content or "Worker.Windows.e
     errors.append("Windows install script must stage Worker.Windows beside the daemon executable.")
 if "Database:Path" not in windows_install_content or "Deployment:ApplicationRoot" not in windows_install_content:
     errors.append("Windows install script must configure daemon database and application root paths.")
+if "Caddy:ExecutablePath" not in windows_install_content or "Caddy:ConfigurationPath" not in windows_install_content:
+    errors.append("Windows install script must wire Caddy executable and configuration paths for the daemon.")
 if not daemon_unit.exists() or "ExecStart=__PREFIX__/daemon/Supervisor.Daemon" not in daemon_unit.read_text(encoding="utf-8"):
     errors.append("systemd unit template must launch Supervisor.Daemon from the install prefix.")
 if "Type=notify" not in daemon_unit.read_text(encoding="utf-8"):

@@ -2,24 +2,28 @@
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @inject IHttpContextAccessor HttpContextAccessor
 
-<div class="page">
-    <div class="sidebar">
+<div class="app-shell">
+    <aside class="app-sidebar">
         <NavMenu />
-    </div>
+    </aside>
 
-    <main>
-        <div class="top-row px-4">
+    <main class="app-main">
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">Control plane</p>
+                <h2 class="app-title">NetPanel</h2>
+            </div>
             @if (HttpContextAccessor.HttpContext is { } context)
             {
                 var tokens = Antiforgery.GetAndStoreTokens(context);
                 <form method="post" action="/logout">
                     <input name="__RequestVerificationToken" type="hidden" value="@tokens.RequestToken" />
-                    <button class="btn btn-link" type="submit">Sign out</button>
+                    <button class="btn btn-outline-light btn-sm app-signout" type="submit">Sign out</button>
                 </form>
             }
-        </div>
+        </header>
 
-        <article class="content px-4">
+        <article class="app-content">
             @Body
         </article>
     </main>

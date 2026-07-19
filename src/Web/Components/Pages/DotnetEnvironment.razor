@@ -6,7 +6,10 @@
 
 <PageTitle>.NET environment</PageTitle>
 
-<h1>.NET environment</h1>
+<section class="page-hero">
+    <p class="eyebrow">Runtime management</p>
+    <h1>.NET environment</h1>
+</section>
 
 @if (error is not null)
 {
@@ -22,8 +25,8 @@ else if (inventory is null)
 }
 else
 {
-    <div class="mb-3">
-        <button class="btn btn-outline-primary me-2" @onclick="RequestInstallConfirmationAsync">Prepare ASP.NET Core runtime installation</button>
+    <div class="toolbar">
+        <button class="btn btn-outline-primary" @onclick="RequestInstallConfirmationAsync">Prepare ASP.NET Core runtime installation</button>
         <button class="btn btn-secondary" @onclick="() => UninstallAsync()">Validate uninstall</button>
     </div>
     @if (installConfirmationToken is not null)
@@ -37,8 +40,9 @@ else
     {
         <pre>@installLog</pre>
     }
+    <section class="section-card mb-4">
     <h2>Runtimes</h2>
-    <table class="table">
+    <div class="table-wrap"><table class="table align-middle">
         <thead><tr><th>Name</th><th>Version</th><th>Install root</th><th>Source</th></tr></thead>
         <tbody>
             @foreach (var runtime in inventory.Runtimes)
@@ -46,10 +50,12 @@ else
                 <tr><td>@runtime.Name</td><td>@runtime.Version</td><td>@runtime.InstallRoot</td><td>@runtime.Source</td></tr>
             }
         </tbody>
-    </table>
+    </table></div>
+    </section>
 
+    <section class="section-card">
     <h2>SDKs</h2>
-    <table class="table">
+    <div class="table-wrap"><table class="table align-middle">
         <thead><tr><th>Name</th><th>Version</th><th>Install root</th><th>Source</th></tr></thead>
         <tbody>
             @foreach (var sdk in inventory.Sdks)
@@ -57,7 +63,8 @@ else
                 <tr><td>@sdk.Name</td><td>@sdk.Version</td><td>@sdk.InstallRoot</td><td>@sdk.Source</td></tr>
             }
         </tbody>
-    </table>
+    </table></div>
+    </section>
 }
 
 @code {

@@ -6,20 +6,25 @@
 
 <PageTitle>Application details</PageTitle>
 
-<h1>Application details</h1>
+<section class="page-hero">
+    <p class="eyebrow">Application profile</p>
+    <h1>Application details</h1>
+</section>
 
-<a class="btn btn-secondary mb-3" href="@($"/applications/{ApplicationId}/edit")">Edit</a>
-<button class="btn btn-outline-primary mb-3 ms-2" @onclick="PublishProxyAsync">Publish proxy configuration</button>
-<button class="btn btn-outline-secondary mb-3 ms-2" @onclick="RefreshAsync">Refresh</button>
-@if (isRunning)
-{
-    <button class="btn btn-warning mb-3 ms-2" @onclick="RestartAsync">Restart</button>
-    <button class="btn btn-danger mb-3 ms-2" @onclick="StopAsync">Stop</button>
-}
-else if (app?.Enabled == true)
-{
-    <button class="btn btn-success mb-3 ms-2" @onclick="StartAsync">Start</button>
-}
+<div class="toolbar">
+    <a class="btn btn-secondary" href="@($"/applications/{ApplicationId}/edit")">Edit</a>
+    <button class="btn btn-outline-primary" @onclick="PublishProxyAsync">Publish proxy configuration</button>
+    <button class="btn btn-outline-secondary" @onclick="RefreshAsync">Refresh</button>
+    @if (isRunning)
+    {
+        <button class="btn btn-warning" @onclick="RestartAsync">Restart</button>
+        <button class="btn btn-danger" @onclick="StopAsync">Stop</button>
+    }
+    else if (app?.Enabled == true)
+    {
+        <button class="btn btn-success" @onclick="StartAsync">Start</button>
+    }
+</div>
 @if (message is not null)
 {
     <div class="alert alert-success" role="status">@message</div>
@@ -31,51 +36,55 @@ else if (app?.Enabled == true)
 }
 else if (app is null)
 {
-    <p>Loading application…</p>
+    <div class="empty-state"><p class="mb-0">Loading application…</p></div>
 }
 else
 {
-    <dl class="row">
-        <dt class="col-sm-3">Name</dt><dd class="col-sm-9">@app.Name</dd>
-        <dt class="col-sm-3">State</dt><dd class="col-sm-9">@(status?.State.ToString() ?? "Stopped")</dd>
-        <dt class="col-sm-3">Enabled</dt><dd class="col-sm-9">@(app.Enabled ? "Enabled" : "Disabled")</dd>
-        <dt class="col-sm-3">Executable</dt><dd class="col-sm-9">@app.ExecPath</dd>
-        <dt class="col-sm-3">Working directory</dt><dd class="col-sm-9">@app.WorkingDirectory</dd>
-        <dt class="col-sm-3">Run-as user</dt><dd class="col-sm-9">@app.RunAsUser</dd>
-        <dt class="col-sm-3">Port</dt><dd class="col-sm-9">@app.ListenPort</dd>
-        <dt class="col-sm-3">Upstream</dt><dd class="col-sm-9">@app.UpstreamTarget</dd>
+    <dl class="detail-grid">
+        <div><dt>Name</dt><dd>@app.Name</dd></div>
+        <div><dt>State</dt><dd>@(status?.State.ToString() ?? "Stopped")</dd></div>
+        <div><dt>Enabled</dt><dd>@(app.Enabled ? "Enabled" : "Disabled")</dd></div>
+        <div><dt>Executable</dt><dd>@app.ExecPath</dd></div>
+        <div><dt>Working directory</dt><dd>@app.WorkingDirectory</dd></div>
+        <div><dt>Run-as user</dt><dd>@app.RunAsUser</dd></div>
+        <div><dt>Port</dt><dd>@app.ListenPort</dd></div>
+        <div><dt>Upstream</dt><dd>@app.UpstreamTarget</dd></div>
         @if (status is not null)
         {
-            <dt class="col-sm-3">Process ID</dt><dd class="col-sm-9">@status.MainPid</dd>
-            <dt class="col-sm-3">Resource</dt><dd class="col-sm-9">@status.UnitName</dd>
-            <dt class="col-sm-3">Restarts</dt><dd class="col-sm-9">@status.RestartCount</dd>
-            <dt class="col-sm-3">Last exit code</dt><dd class="col-sm-9">@(status.LastExitCode == 0 ? "—" : status.LastExitCode.ToString())</dd>
-            <dt class="col-sm-3">Last started</dt><dd class="col-sm-9">@(status.LastStartedAtUnixMs == 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(status.LastStartedAtUnixMs).ToLocalTime().ToString("g"))</dd>
-            <dt class="col-sm-3">Last ready</dt><dd class="col-sm-9">@(status.LastReadyAtUnixMs == 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(status.LastReadyAtUnixMs).ToLocalTime().ToString("g"))</dd>
-            <dt class="col-sm-3">CPU</dt><dd class="col-sm-9">@cpuPercent.ToString("F2")%</dd>
-            <dt class="col-sm-3">Memory</dt><dd class="col-sm-9">@memoryBytes bytes</dd>
+            <div><dt>Process ID</dt><dd>@status.MainPid</dd></div>
+            <div><dt>Resource</dt><dd>@status.UnitName</dd></div>
+            <div><dt>Restarts</dt><dd>@status.RestartCount</dd></div>
+            <div><dt>Last exit code</dt><dd>@(status.LastExitCode == 0 ? "—" : status.LastExitCode.ToString())</dd></div>
+            <div><dt>Last started</dt><dd>@(status.LastStartedAtUnixMs == 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(status.LastStartedAtUnixMs).ToLocalTime().ToString("g"))</dd></div>
+            <div><dt>Last ready</dt><dd>@(status.LastReadyAtUnixMs == 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(status.LastReadyAtUnixMs).ToLocalTime().ToString("g"))</dd></div>
+            <div><dt>CPU</dt><dd>@cpuPercent.ToString("F2")%</dd></div>
+            <div><dt>Memory</dt><dd>@memoryBytes bytes</dd></div>
         }
     </dl>
 
-    <h2>Artifact preflight</h2>
-    @if (app.Artifact?.InspectedAtUnixMs > 0)
-    {
-        <p>Last inspection: @DateTimeOffset.FromUnixTimeMilliseconds(app.Artifact.InspectedAtUnixMs).ToLocalTime().ToString("g") · @app.Artifact.Mode · @app.Artifact.Rid · @app.Artifact.Arch</p>
-    }
-    <button class="btn btn-outline-primary mb-2" @onclick="InspectArtifactAsync">Inspect artifact</button>
-    @if (artifact is not null)
-    {
-        <p>@(artifact.RuntimeSatisfied ? "Runnable" : "Not runnable") · @artifact.Mode · @artifact.Arch</p>
-        @if (artifact.Problems.Count > 0)
+    <section class="section-card mb-4">
+        <h2>Artifact preflight</h2>
+        @if (app.Artifact?.InspectedAtUnixMs > 0)
         {
-            <ul>@foreach (var problem in artifact.Problems) { <li>@problem</li> }</ul>
+            <p>Last inspection: @DateTimeOffset.FromUnixTimeMilliseconds(app.Artifact.InspectedAtUnixMs).ToLocalTime().ToString("g") · @app.Artifact.Mode · @app.Artifact.Rid · @app.Artifact.Arch</p>
         }
-    }
+        <button class="btn btn-outline-primary mb-3" @onclick="InspectArtifactAsync">Inspect artifact</button>
+        @if (artifact is not null)
+        {
+            <p>@(artifact.RuntimeSatisfied ? "Runnable" : "Not runnable") · @artifact.Mode · @artifact.Arch</p>
+            @if (artifact.Problems.Count > 0)
+            {
+                <ul>@foreach (var problem in artifact.Problems) { <li>@problem</li> }</ul>
+            }
+        }
+    </section>
 
     @if (isRunning)
     {
-        <h2>Recent logs</h2>
-        <pre>@logs</pre>
+        <section class="log-card">
+            <h2>Recent logs</h2>
+            <pre>@logs</pre>
+        </section>
     }
 }
 

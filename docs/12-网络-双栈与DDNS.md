@@ -95,12 +95,12 @@ IPv4（`0.0.0.0:5000`，即 `ASPNETCORE_URLS=http://+:5000` 在某些配置下�
 
 ## A 部分落地清单
 
-- [ ] Caddyfile 上游默认 `127.0.0.1:{port}`，不用 `localhost`（头号坑）
+- [x] Caddyfile 上游默认 `127.0.0.1:{port}`，不用 `localhost`（头号坑）
 - [ ] 业务 app 默认注入 `ASPNETCORE_URLS=http://127.0.0.1:{port}`，地址族与上游对齐
-- [ ] 就绪探针用与上游一致的明确地址
-- [ ] 端口校验同查 `/proc/net/tcp` 与 `tcp6`，处理通配符冲突
-- [ ] 防火墙适配层 v4/v6 都放行
-- [ ] `SourceIp` 字段容纳 45 字符；限速前规范化 IPv4-mapped
+- [x] 就绪探针用与上游一致的明确地址
+- [x] 端口校验同查 `/proc/net/tcp` 与 `tcp6`，处理通配符冲突
+- [x] 防火墙适配层 v4/v6 都放行
+- [x] `SourceIp` 字段容纳 45 字符；限速前规范化 IPv4-mapped
 - [ ] 域名界面提示检测 A/AAAA 记录齐备性
 
 ---

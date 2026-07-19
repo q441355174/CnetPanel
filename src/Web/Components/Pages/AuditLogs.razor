@@ -6,9 +6,12 @@
 
 <PageTitle>Audit log</PageTitle>
 
-<h1>Audit log</h1>
+<section class="page-hero">
+    <p class="eyebrow">Traceability</p>
+    <h1>Audit log</h1>
+</section>
 
-<div class="input-group mb-3">
+<div class="filter-bar">
     <input class="form-control" @bind="actionFilter" placeholder="Filter by action" />
     <button class="btn btn-outline-primary" @onclick="RefreshAsync">Apply</button>
     <button class="btn btn-outline-secondary" @onclick="ClearFilterAsync">Clear</button>
@@ -28,7 +31,8 @@ else if (entries.Count == 0)
 }
 else
 {
-    <table class="table">
+    <div class="table-wrap">
+        <table class="table align-middle">
         <thead><tr><th>Time (UTC)</th><th>User</th><th>Action</th><th>Application</th><th>Detail</th><th>Source</th></tr></thead>
         <tbody>
             @foreach (var entry in entries)
@@ -36,7 +40,8 @@ else
                 <tr><td>@DateTimeOffset.FromUnixTimeMilliseconds(entry.TimestampUnixMs).ToString("u")</td><td>@entry.UserId</td><td>@entry.Action</td><td>@(string.IsNullOrWhiteSpace(entry.TargetAppId) ? "—" : entry.TargetAppId)</td><td>@entry.Detail</td><td>@(string.IsNullOrWhiteSpace(entry.SourceIp) ? "—" : entry.SourceIp)</td></tr>
             }
         </tbody>
-    </table>
+        </table>
+    </div>
     @if (hasMore)
     {
         <button class="btn btn-secondary" @onclick="LoadMoreAsync">Load more</button>
